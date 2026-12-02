@@ -1,13 +1,13 @@
 {
-  "agent": 5,
-  "python": 1,
-  "project": 2,
-  "architect": 1,
-  "react": 4,
-  "computer-network": 2,
-  "whatido": 1,
-  "interview": 1,
   "algorithm": 1,
+  "react": 4,
+  "agent": 6,
+  "python": 3,
+  "architect": 1,
+  "whatido": 1,
   "life": 1,
-  "javascript": 1
+  "javascript": 1,
+  "project": 2,
+  "computer-network": 2,
+  "interview": 1
 }
