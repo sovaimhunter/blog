@@ -1,0 +1,374 @@
+---
+title: 模拟卷批改：选择题 + 排错题
+date: '2026-12-02'
+tags: [Python]
+summary: 笔试模拟卷：选择题错题、排错题批改，应用题/场景题/附加题参考答案
+---
+
+# 选择题错题
+
+## 第 4 题：`pd.to_datetime(s, errors="coerce")` 遇到 "2024-13-45"
+
+`errors="coerce"` 的意思是解析不了的值强制变成缺失值。日期的缺失值是 `NaT`（Not a Time），所以选 **C**。
+
+如果不写这个参数，默认是 `errors="raise"`，有一个坏值整列都会报错，也就是 A。排错题第 2 题会再考到它。
+
+## 第 10 题：哪个不会抛异常
+
+- A `[1, 2][5]`：IndexError
+- B `{"a": 1}["b"]`：KeyError
+- **C `[1, 2][5:]`：返回 `[]`，不报错**
+- D `int("3.5")`：ValueError
+
+> 索引越界报错，切片越界返回空列表。
+
+# 8.2 排错题
+
+## 题 1：基本合格
+
+```python
+def load_all(urls, result=[]):
+    for u in urls:
+        r = requests.get(u)
+        data = r.json()
+        result.append(data)
+    return result
+```
+
+**找到的：**
+
+- 可变默认参数 ✅
+- 没 timeout ✅
+- 没做错误处理，一个失败整批中断 ✅
+- 没记录哪个成功、哪个失败 ✅
+
+**漏掉的：**
+
+- **没检查状态码**：404/500 不会抛异常，要写 `r.raise_for_status()`
+- **`r.json()` 也可能抛异常**：响应不是 JSON 时抛 ValueError，except 要一起捕获
+- **结果里没记来源 URL**：工程意识的得分点
+
+```python
+def load_all(urls):
+    result, failed = [], []
+    for u in urls:
+        try:
+            r = requests.get(u, timeout=10)
+            r.raise_for_status()
+            result.append({"source_url": u, "data": r.json()})
+        except (requests.exceptions.RequestException, ValueError) as e:
+            failed.append({"url": u, "error": repr(e)})
+    return result, failed
+```
+
+## 题 2：只找到 1 个问题，这题丢分最多
+
+```python
+df = pd.read_csv("regs.csv")
+df.drop_duplicates()
+df["publish_date"] = pd.to_datetime(df["publish_date"])
+df[df["country"] == "US" and df["status"] == "active"]["flag"] = 1
+df.to_csv("out.csv")
+```
+
+我写的"第 4 行要用 loc"是对的，但第 4 行其实有**两个**错误：
+
+- **`and` 会直接报错**：对两个 Series 用 `and`，会抛 `ValueError: The truth value of a Series is ambiguous`。要改成 `&`，并且每个条件加括号
+- 链式赋值改不到原 df，要用 `loc` ✅
+
+其余几行的问题都没写：
+
+- **第 2 行**：`drop_duplicates()` **没接住返回值**，这一行等于没执行。和选择题第 5 题是同一个考点，选择题会，到代码里却没认出来。另外要指定 `subset`
+- **第 3 行**：没加 `errors="coerce"`，一个坏日期整列报错（就是选择题第 4 题）。先保留原始列
+- **第 5 行**：没写 `index=False`，也没写 `encoding="utf-8-sig"`
+- **第 1 行**：`read_csv` 没指定编码
+
+```python
+df = pd.read_csv("regs.csv", encoding="utf-8")
+df = df.drop_duplicates(subset=["doc_id", "version"])
+df["publish_date_raw"] = df["publish_date"]
+df["publish_date"] = pd.to_datetime(df["publish_date_raw"], errors="coerce")
+bad = df[df["publish_date"].isna() & df["publish_date_raw"].notna()]
+df.loc[(df["country"] == "US") & (df["status"] == "active"), "flag"] = 1
+df.to_csv("out.csv", index=False, encoding="utf-8-sig")
+```
+
+## 题 3：修法方向对，没说清 bug 是什么
+
+```python
+def count_by_authority(records):
+    result = {}
+    for r in records:
+        try:
+            result[r["authority"]] += 1
+        except:
+            pass
+    return result
+```
+
+用 `setdefault` 或 `result.get(a, 0) + 1` 修是对的，但这题第一句话应该是：
+
+> **每个 key 第一次出现时，`+=` 都会抛 KeyError，被 `except: pass` 吞掉了，所以结果永远是空字典。**
+
+还要补两点：
+
+- **裸 `except: pass` 本身就是问题**，它会吞掉所有错误
+- **`r` 也可能没有 `"authority"`**：只换成 `setdefault` 的话，`r["authority"]` 照样抛 KeyError。要用 `r.get("authority")`，缺失的记录单独存起来，不要悄悄丢掉
+
+```python
+def count_by_authority(records):
+    result, missing = {}, []
+    for r in records:
+        a = r.get("authority")
+        if not a:
+            missing.append(r)
+            continue
+        result[a] = result.get(a, 0) + 1
+    return result, missing
+```
+
+# 8.3 Python 应用题（未做，看参考答案）
+
+## 题 1：`process_folder(folder)`
+
+> 读取目录下所有 `.json` 文件，每个文件是一条法规记录。单个文件失败不影响其他文件；返回成功的列表；把失败的文件名和原因写入 `failed.json`。
+
+这是**批量任务模板，必须默写**。
+
+```python
+import json, logging
+from pathlib import Path
+
+def process_folder(folder):
+    success, failed = [], []
+    for p in Path(folder).glob("*.json"):
+        try:
+            with open(p, encoding="utf-8") as f:
+                rec = json.load(f)
+            rec["source_file"] = str(p)          # 可追溯：记录来源
+            success.append(rec)
+        except Exception as e:                   # 批量场景里，这样宽泛捕获是合理的
+            logging.error("失败 %s: %s", p, e)
+            failed.append({"file": str(p), "error": repr(e)})
+    with open("failed.json", "w", encoding="utf-8") as f:
+        json.dump(failed, f, ensure_ascii=False, indent=2)
+    logging.info("成功 %d，失败 %d", len(success), len(failed))
+    return success
+```
+
+记住 5 件事：**try 包住单个任务 → 写日志 → 存失败清单 → 继续下一个 → 最后汇总**。
+
+> 平时不要随便写 `except Exception`，这里为什么可以？因为批量任务的目标就是「任何一个失败都不能让整批停下」，而且异常**被记录了，不是被吞掉**。答题时顺手写上这句理由。
+
+## 题 2：不用 Pandas 清洗记录
+
+> `records = [{"doc_id": "A", "country": " usa ", "title": "X"}, {"doc_id": "A", "country": "US", "title": "X"}, {"doc_id": "B", "country": None, "title": "Y"}]`
+> ① 国家标准化（去空格、转大写，USA 统一成 US）；② 按 doc_id 去重，保留第一条；③ 国家缺失的放进单独列表。
+
+```python
+def clean(records):
+    mapping = {"USA": "US", "U.S.": "US"}
+    seen, cleaned, missing = set(), [], []
+    for r in records:
+        r = dict(r)                                   # 不修改原始数据
+        c = (r.get("country") or "").strip().upper()
+        if not c:
+            missing.append(r)
+            continue
+        r["country_raw"] = r.get("country")
+        r["country"] = mapping.get(c, c)
+        if r["doc_id"] in seen:
+            continue
+        seen.add(r["doc_id"])
+        cleaned.append(r)
+    return cleaned, missing
+```
+
+得分点：
+
+- `r.get("country") or ""` 同时处理 `None` 和缺键
+- `dict(r)` 复制一份，不改原始数据
+- 保留 `country_raw`，可追溯
+- 补一句：**先去重还是先过滤缺失，结果可能不同**（同一个 doc_id 的第一条恰好缺国家），需要和业务确认
+
+## 题 3：`download_pdfs(urls, out_dir)`
+
+> 有超时；失败的记录下来；文件名不冲突；返回成功和失败的数量。
+
+```python
+import requests, logging
+from pathlib import Path
+
+def download_pdfs(urls, out_dir):
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    ok, failed = 0, []
+    for i, url in enumerate(urls):
+        path = out / f"{i:04d}_{Path(url).name or 'file.pdf'}"   # 加序号，避免文件名冲突
+        try:
+            with requests.get(url, stream=True, timeout=30) as r:
+                r.raise_for_status()
+                with open(path, "wb") as f:
+                    for chunk in r.iter_content(8192):
+                        f.write(chunk)
+            ok += 1
+        except Exception as e:
+            logging.error("下载失败 %s: %s", url, e)
+            failed.append({"url": url, "error": repr(e)})
+            path.unlink(missing_ok=True)                         # 删掉下载了一半的文件
+    return ok, failed
+```
+
+得分点：`timeout`、`raise_for_status()`、`stream=True` 分块写、序号防重名、失败时删半截文件、返回成功数和失败清单。
+
+# 8.4 数据处理场景题（未做，看参考答案）
+
+## 先背：工程意识 7 条（场景题评分点）
+
+| 意识                    | 答题时写出的具体做法                                                                         |
+| ----------------------- | -------------------------------------------------------------------------------------------- |
+| 1. 缺失、重复、异常     | 检测 → 标记 → 隔离到异常表；**不直接删除**；说清楚按哪些字段判重                             |
+| 2. 来源和处理过程可追溯 | 每条记录带 `source_url / source_file / fetched_at`；**保留原始文件和原始值**；记录处理日志   |
+| 3. 法规更新，保留历史   | 用内容哈希检测变化；变了就**新增一个版本**，旧版标记 `is_latest=False`，**不覆盖**           |
+| 4. 不确定的不推测       | 缺失就填 `None` + `needs_review=True`，交人工确认；不用平均值或「看起来像」的值去补          |
+| 5. 解析失败记录原因     | `parse_status` + `parse_error` 字段，加 failed.json 或失败表                                 |
+| 6. 单个失败不影响整批   | 每个任务独立 try/except → continue → 最后汇总；支持只重跑失败的                              |
+| 7. 模糊需求先确认       | 范围（哪些国家、文件类型）、数据标准（字段定义、日期格式）、验收要求（准确率、覆盖率、时效） |
+
+答题话术：
+
+- 不确定的地方：「**假设** X，**依据**是 Y；**风险**是 Z；**需要和业务确认** W」
+- 开头：「先确认范围、字段标准和验收标准；以下按 ××× 的假设处理」
+- 结尾：「输出包括：干净数据、异常/待审核数据、失败清单、处理日志」
+
+## 题 1：每周爬取指南 PDF 列表
+
+> 标题、发布日期、链接。发布日期有的缺失、有的格式不一致；同一份指南可能会更新。设计处理流程和数据字段。
+
+**流程：**
+
+1. 抓取列表页（timeout、重试、失败记录）
+2. 解析出每条记录
+3. 日期按多种格式尝试解析，失败就填 None、保留原始字符串、标记 `needs_review`
+4. 下载 PDF，原文件存档
+5. 计算 `content_hash`
+6. 和库里比对：新文档就插入；哈希变了就新增版本，旧版保留并标记非最新；没变就跳过
+7. 输出本周变更报告和失败清单
+
+**字段**（背法：**身份 + 业务 + 追溯 + 状态**）：
+
+```python
+record = {
+    # 身份
+    "doc_id": "FDA-GUID-0001",
+    "title": "...",
+    # 业务
+    "country": "US",
+    "authority": "FDA",
+    "doc_type": "guidance",
+    "publish_date": "2024-05-01",        # 解析不出来就填 None
+    "publish_date_raw": "May 1, 2024",   # 保留原始字符串
+    "effective_date": None,
+    "version": 2,
+    # 追溯
+    "content_hash": "sha256...",
+    "source_url": "https://...",
+    "source_file": "raw/fda_0001_v2.pdf",
+    "fetched_at": "2026-12-02T14:00:00",
+    # 状态
+    "parse_status": "success",           # success / partial / failed
+    "parse_error": None,
+    "needs_review": False,
+    "is_latest": True,
+}
+```
+
+**版本管理代码：**
+
+```python
+import hashlib
+from datetime import datetime
+
+def upsert(db, doc_id, text, meta):
+    """db: {doc_id: [按时间排列的各个版本]}"""
+    h = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    versions = db.setdefault(doc_id, [])
+    if versions and versions[-1]["content_hash"] == h:
+        return "unchanged"
+    for v in versions:
+        v["is_latest"] = False                  # 旧版本保留，只改标记
+    versions.append({
+        **meta,
+        "doc_id": doc_id,
+        "version": len(versions) + 1,
+        "content_hash": h,
+        "is_latest": True,
+        "fetched_at": datetime.now().isoformat(),
+    })
+    return "new" if len(versions) == 1 else "updated"
+```
+
+**需要确认：** doc_id 怎么定（URL 会变吗？用标题加机构？）；什么算「更新」（只改排版算不算？）；多久跑一次；验收指标是什么。
+
+## 题 2：多 sheet 的注册要求 Excel 整合
+
+> 每个国家一个 sheet，表头位置不统一，有合并单元格，国家名有中文也有英文缩写。整合成一张标准表。
+
+**步骤：**
+
+1. `pd.read_excel(path, sheet_name=None)` 读出所有 sheet（返回 dict）
+2. 逐个 sheet 定位表头行（关键字匹配，或逐 sheet 配置）
+3. 合并单元格向下填充（`ffill`）
+4. 列名映射到统一 schema
+5. 国家名用映射表统一成 ISO 代码，映射不到的标记出来
+6. 加上 `source_sheet` 和行号
+7. 合并成一张表，输出标准表 + 异常表
+
+**需要确认：** 标准字段有哪些、怎么定义；国家代码用什么标准；同一要求在不同 sheet 冲突时以哪个为准；合并单元格向下填充是否符合业务含义。
+
+## 题 3：500 个 PDF，30 个文本为空，20 个表格乱
+
+- **文本为空的 30 个**：多半是扫描件 → 走 OCR，`parse_status = "needs_ocr"`
+- **表格乱的 20 个**：标记 `partial`，换工具或参数重试（pdfplumber 表格参数、camelot），再不行转人工
+- 两类都**不阻塞**另外 450 个入库
+- **汇报**：总数 500，成功 450（90%）；失败按原因分类及数量、各自处理方案和预计完成时间；附失败清单
+
+# 8.5 附加题（未做，看参考答案）
+
+## 题 1：可追溯的「法规问答助手」
+
+重点讲三件事：**带元数据切分、按元数据过滤（版本、国家）、生成时强制引用来源，检索不到就拒答**。
+
+完整链路：
+
+1. **解析**：PDF、HTML 转文本，保留章节和条款结构
+2. **切分**：按条款或章节切，不按固定字数硬切；每块带元数据（国家、法规名、条款号、版本、生效日期、来源 URL）
+3. **索引**：embedding 存向量库，同时建 BM25 关键词索引（法规里文号、条款号多，关键词检索很重要）
+4. **检索**：混合检索 + **元数据过滤**（指定国家，默认只查最新有效版本）→ rerank
+5. **生成**：只根据检索到的原文回答，**强制引用来源**（文件 + 条款 + 版本）；检索不到就说不知道或转人工
+6. **评测**：专家标注的问答集；看召回率、引用准确率、忠实度（Ragas）；上线后记日志并追踪（Langfuse）
+
+## 题 2：「法规更新监控」工作流，哪里用 Agent
+
+- 流水线主体（采集 → 变化检测 → 解析 → 入库 → 通知）**步骤固定，用 workflow**：可控、可重试、可审计
+- **适合 Agent**：总结变更内容、对比新旧版本差异、评估对客户产品的影响。这些要理解和推理，但**结论要人工审核**
+- **不适合 Agent**：抓取、哈希比对、入库。确定性逻辑，用代码更可靠
+
+补充：
+
+- 原则：**步骤固定的用 workflow，步骤不确定的才用 agent**
+- 流水线是 DAG：定时采集 → 变化检测 → 解析 → 清洗 → 入库 → 更新索引 → 发变更通知
+- 必备：每一步记录状态、失败重试、幂等重跑、人工审核节点、监控告警
+- Agent = LLM + 工具 + 循环（ReAct）。风险是调错工具、陷入循环、幻觉 → 限制最大步数、校验工具参数、关键结论交人工
+
+# 总结
+
+排错题的问题是**每题找到一两个错就停了**。
+
+改成逐行扫，每一行问三个问题：
+
+1. 返回值接住了吗？
+2. 这里会抛异常吗？
+3. 没处理的值去哪了？
+
+题 2 漏掉的几处，都是单独考时会的知识点。

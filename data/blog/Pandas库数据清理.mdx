@@ -1,0 +1,308 @@
+---
+title: 数据清洗
+date: '2026-11-28'
+tags: [Python]
+summary: Pandas相关操作
+---
+
+# Series 与 DataFrame
+
+## Series
+
+Serias 可以理解为 普通的数组。
+但是他带有`index`，索引，且不要求为数字。因此更加类似 JS 对象。
+可以简单理解为一维数组。
+
+## DataFrame
+
+一般用来处理表格数据，类似于 Excel CSV JSON 文件等。
+
+二维数组，多行多列，也带有索引。
+
+## Series 操作
+
+`pd.Series(数据，index=[])`
+
+数据可以为数组，index 也要有对应数量的索引。
+
+`Series` 有 `loc、iloc` 两个常用方法。
+`loc` 按索引标签取值或赋值，`iloc` 按位置（从 0 开始）取值。
+用布尔条件放进 `[]` 里就能过滤。
+
+```python
+import pandas as pd
+
+data = [1, 2, 3, 5, 1002, 1023]
+series = pd.Series(data, index=["a", "b", "c", "d", "e", "f"])
+series
+# a       1
+# b       2
+# c       3
+# d       5
+# e    1002
+# f    1023
+# dtype: int64
+
+series.loc["c"]
+# 3
+
+series.loc["c"] = 200
+series
+# a       1
+# b       2
+# c     200
+# d       5
+# e    1002
+# f    1023
+# dtype: int64
+
+series.iloc[2]
+# 200
+
+series[series < 200]
+# a    1
+# b    2
+# d    5
+# dtype: int64
+```
+
+## DataFrame 操作
+
+### 创建与取值
+
+`pd.DataFrame(字典, index=[])`，字典的 key 是列名，value 是这一列的数据。
+`df.loc[行标签]` 取一行，`df.iloc[起:止]` 按位置切片。
+
+```python
+data = {"Name": ["SpongeBob", "Patrick", "Squidward"], "Age": [30, 35, 50]}
+df = pd.DataFrame(data, index=["E1", "E2", "E3"])
+df
+#          Name  Age
+# E1  SpongeBob   30
+# E2    Patrick   35
+# E3  Squidward   50
+
+df.loc["E2"]
+# Name    Patrick
+# Age          35
+# Name: E2, dtype: object
+
+df.iloc[0:1]
+#          Name  Age
+# E1  SpongeBob   30
+```
+
+### 新增列与新增行
+
+新增列直接 `df["列名"] = 列表`。
+新增行要先把新行做成 DataFrame，再用 `pd.concat` 拼接。
+
+```python
+df["Job"] = ["Cook", "N/A", "chief"]
+
+new_row = pd.DataFrame({"Name": "sandy", "Age": 28, "Job": "Engineer"}, index=["E4"])
+df = pd.concat([df, new_row])
+
+new_row2 = pd.DataFrame([{"Name": "WT", "Age": 23, "Job": "Software Developer"}], index=["E5"])
+df = pd.concat([df, new_row2])
+df
+#          Name  Age                 Job
+# E1  SpongeBob   30                Cook
+# E2    Patrick   35                 N/A
+# E3  Squidward   50               chief
+# E4      sandy   28            Engineer
+# E5         WT   23  Software Developer
+```
+
+### 读取 CSV 与条件取值
+
+下面都用 `pokemon.csv`（150 行，7 列）。
+
+```python
+df = pd.read_csv("pokemon.csv")
+df.head()
+#    No        Name  Type1   Type2  Height  Weight  Legendary
+# 0   1   Bulbasaur  Grass  Poison     0.7     6.9          0
+# 1   2     Ivysaur  Grass  Poison     1.0    13.0          0
+# 2   3    Venusaur  Grass  Poison     2.0   100.0          0
+# 3   4  Charmander   Fire     NaN     0.6     8.5          0
+# 4   5  Charmeleon   Fire     NaN     1.1    19.0          0
+
+# loc[行条件, 列]：只取 Zapdos 的两个属性列
+df.loc[df["Name"] == "Zapdos", ["Type1", "Type2"]]
+#         Type1   Type2
+# 144  Electric  Flying
+
+# 列写 : 表示所有列
+df.loc[df["Legendary"] >= 1, :]
+#       No      Name     Type1   Type2  Height  Weight  Legendary
+# 143  144  Articuno       Ice  Flying     1.7    55.4          1
+# 144  145    Zapdos  Electric  Flying     1.6    52.6          1
+# 145  146   Moltres      Fire  Flying     2.0    60.0          1
+# 149  150    Mewtwo   Psychic     NaN     2.0   122.0          1
+```
+
+## 过滤
+
+`df[布尔条件]` 保留条件为 True 的行。
+多个条件用 `&`（且）、`|`（或）连接，每个条件都要加括号。
+
+```python
+df[df["Height"] >= 2]
+#       No        Name    Type1    Type2  Height  Weight  Legendary
+# 2      3    Venusaur    Grass   Poison     2.0   100.0          0
+# 22    23       Ekans   Poison      NaN     2.0     6.9          0
+# 23    24       Arbok   Poison      NaN     3.5    65.0          0
+# ...（共 13 行）
+
+df[df["Weight"] > 100]
+
+df[df["Legendary"] == 1]
+
+df[(df["Type1"] == "Water") & (df["Type2"] == "Flying")]
+#       No      Name  Type1   Type2  Height  Weight  Legendary
+# 129  130  Gyarados  Water  Flying     6.5   235.0          0
+```
+
+## 聚合
+
+`mean / sum / min / max / count` 对每一列算一个值。
+`numeric_only=True` 只算数值列，否则遇到字符串列会报错。
+
+```python
+df.mean(numeric_only=True)
+# No           75.500000
+# Height        1.200000
+# Weight       46.231333
+# Legendary     0.026667
+# dtype: float64
+
+df.sum(numeric_only=True)
+# No           11325.0
+# Height         180.0
+# Weight        6934.7
+# Legendary        4.0
+# dtype: float64
+
+df.min(numeric_only=True)
+df.max(numeric_only=True)
+
+# count 统计非空值个数，Type2 只有 67 个非空
+df.count()
+# No           150
+# Name         150
+# Type1        150
+# Type2         67
+# Height       150
+# Weight       150
+# Legendary    150
+# dtype: int64
+
+# Legendary 是 0/1，平均值就是传说宝可梦的占比
+df["Legendary"].mean()
+# 0.02666666666666667
+```
+
+## GroupBy
+
+`df.groupby("分组列")["统计列"].聚合函数()`：先按分组列把行分成几组，再对每组的统计列做聚合。
+
+```python
+df.groupby("Type1")["Height"].mean()
+# Type1
+# Bug         0.900000
+# Dragon      2.666667
+# Electric    0.855556
+# Fairy       0.950000
+# Fighting    1.185714
+# Fire        1.216667
+# Ghost       1.466667
+# Grass       1.083333
+# Ground      0.850000
+# Ice         1.550000
+# Normal      0.986364
+# Poison      1.221429
+# Psychic     1.371429
+# Rock        1.844444
+# Water       1.300000
+# Name: Height, dtype: float64
+
+df.groupby("Type1")["Height"].sum()
+df.groupby("Type1")["Height"].min()
+```
+
+## 清洗
+
+下面这些方法默认都返回新对象，不改原 `df`，要保留结果就赋值回去。
+
+### 删除列
+
+```python
+df.drop(columns=["Legendary", "No"]).head()
+#          Name  Type1   Type2  Height  Weight
+# 0   Bulbasaur  Grass  Poison     0.7     6.9
+# 1     Ivysaur  Grass  Poison     1.0    13.0
+# 2    Venusaur  Grass  Poison     2.0   100.0
+# 3  Charmander   Fire     NaN     0.6     8.5
+# 4  Charmeleon   Fire     NaN     1.1    19.0
+```
+
+### 缺失值
+
+`dropna` 删除缺失值所在的行，`subset` 指定只看哪几列。
+`fillna` 用指定值填充缺失值。
+
+```python
+df.dropna(subset=["Type2"]).shape
+# (67, 7)
+
+df2 = df.fillna({"Type2": "None"})
+df2[df2["Name"] == "Dratini"]
+#       No     Name   Type1 Type2  Height  Weight  Legendary
+# 146  147  Dratini  Dragon  None     1.8     3.3          0
+```
+
+### 替换值
+
+```python
+df["Type1"].replace({"Fire": "FIRE"}).head()
+# 0    Grass
+# 1    Grass
+# 2    Grass
+# 3     FIRE
+# 4     FIRE
+# Name: Type1, dtype: str
+```
+
+### 统一格式与类型
+
+`.str` 下面有字符串方法，`astype` 转换列的类型。
+
+```python
+df["Name"] = df["Name"].str.lower()
+df["Legendary"] = df["Legendary"].astype(bool)
+df.head()
+#    No        Name  Type1   Type2  Height  Weight  Legendary
+# 0   1   bulbasaur  Grass  Poison     0.7     6.9      False
+# 1   2     ivysaur  Grass  Poison     1.0    13.0      False
+# 2   3    venusaur  Grass  Poison     2.0   100.0      False
+# 3   4  charmander   Fire     NaN     0.6     8.5      False
+# 4   5  charmeleon   Fire     NaN     1.1    19.0      False
+```
+
+### 去重
+
+`pokemon1.csv` 有 154 行，其中 4 行完全重复。
+`duplicated()` 标记重复行，`drop_duplicates()` 删除重复行。
+
+```python
+df3 = pd.read_csv("pokemon1.csv")
+df3.shape
+# (154, 7)
+
+df3.duplicated().sum()
+# 4
+
+df3.drop_duplicates().shape
+# (150, 7)
+```

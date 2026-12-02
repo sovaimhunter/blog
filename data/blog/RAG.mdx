@@ -1,0 +1,141 @@
+---
+title: RAG
+date: '2026-11-28'
+tags: [Agent]
+summary: RAG
+---
+
+# RAG
+
+RAG：Retrieval-Augmented Generation
+
+主要分三步：
+
+1. 索引 Indexing
+2. 检索 Retrieve
+3. 生成 Generate
+
+- 索引 -> 存
+- 检索 -> 找
+- 生成 -> 答
+
+## RAG 流水线
+
+1. 数据源： 如何将 RAG 系统接入原始数据
+2. 标准数据： 关注如何将原始数据转换为统一数据
+3. 结构片段： 关注如何从标准结构中准确提取语义单元
+4. 文档切片： 关注如何将文档切为更新的可以单元
+5. 向量： 关注向量化模型选型
+6. 索引： 关注索引数据库选型
+
+## 完整流程
+
+### 文档内容规格化
+
+将任何格式的文档转化为统一的格式。在这一步上，`LangChain` 和 `LlamaIndex` 的 RAG 没什么区别。
+
+`LangChain` 中使用 `langchain_core.documents.Document`。
+
+最终找到的是一个个 `Document` 片段。
+
+这个例子里我们用 PDF 来举例：
+
+```python
+import pypdf
+
+pdf_path = "../resource/ECMA.pdf"
+
+reader = pypdf.PdfReader(pdf_path)
+
+len(reader.pages)
+```
+
+一页一页切还是太大了，要进一步切片。
+
+### 切片
+
+```python
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+
+splitter = RecursiveCharacterTextSplitter(
+    chunk_size=1000,  # 每片最大字符量
+    chunk_overlap=200,  # 相邻切片字符重叠量
+    add_start_index=True,
+)
+
+chunks = splitter.split_documents(docs)
+```
+
+为防止语义截断，`chunk_overlap`（相邻切片字符重叠量）可以让相邻两个切片之间最多有 200 个字符是重复的：下一片的开头会带上上一片结尾的一段内容。
+
+### 向量化
+
+将每个 `Document` 的 `page_content` 字段转换为向量。
+
+这里用本地模型：
+
+```python
+from langchain_openai import OpenAIEmbeddings
+
+embeddings = OpenAIEmbeddings(
+    model="qwen3-embedding:0.6b",
+    base_url="http://localhost:11434/v1",
+    api_key="ollama",  # Ollama 不校验，随便填，只是为了过 SDK 的检查
+    check_embedding_ctx_length=False,
+    model_kwargs={"encoding_format": "float"},
+    chunk_size=20,
+)
+```
+
+`chunk_size=20` 是每次请求发多少条文本（批大小），和前面切片的 `chunk_size`（每片最多多少字符）不是一回事。
+
+把文本 -> 向量：
+
+OpenAI：文本 (-> token 列表 -> 检查长度 -> 二次切分) -> 向量 -> 合并
+
+括号里这几步就是 `check_embedding_ctx_length` 控制的：
+
+- 默认 `True`：走完整流程。本地先用 `tiktoken` 把文本转成 token 列表，超过 8191 个 token 的再切开，每段分别向量化，最后加权平均合并成一个向量。
+- 设为 `False`：跳过括号里的步骤，直接把原始文本发给接口，变成「文本 -> 向量」。
+
+这里要设为 `False`，是因为 Ollama 的兼容接口只接受原始文本，而且 `tiktoken` 是按 OpenAI 的词表编码的，和 Qwen 的对不上。
+
+### 存储
+
+```python
+from langchain_core.vectorstores import InMemoryVectorStore
+
+vector_store = InMemoryVectorStore(embedding=embeddings)
+
+document_ids = vector_store.add_documents(chunks)
+```
+
+`vector_store.add_documents` 会把传入的 documents 自动向量化并存入 store，然后返回保存向量的 ID。
+
+### 检索
+
+本质上是向量匹配。
+
+#### 相似度检测
+
+这里用余弦相似度匹配：
+
+```python
+search_results = vector_store.similarity_search_with_score_by_vector(question_vector, k=4)
+```
+
+这里返回最相似的前 4 条结果。
+
+### 检索器
+
+```python
+retriever = vector_store.as_retriever(search_kwargs={"k": 4})
+
+retrieved_docs = retriever.invoke(question)
+```
+
+检索器更方便：直接输入字符串，返回搜索结果，无需手动向量化问题，但结果里不带 score 等分数。
+
+### 生成
+
+把搜索出来的 `documents` 和 prompt 拼起来，调用模型即可。

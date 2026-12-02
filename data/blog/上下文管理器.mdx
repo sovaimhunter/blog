@@ -1,0 +1,64 @@
+---
+title: 上下文管理器
+date: '2026-11-23'
+tags: [Python]
+summary: 更新中
+---
+
+# 上下文管理器
+
+一般来说打开一个文件需要 open、close 两步。
+
+使用上下文管理器则只需要一步`with`
+
+两种实现方法，看完就懂
+
+```Python
+# f = open('sample.txt', 'w')
+# f.write('Lorem ipsum dolor sit amet, consectetur adipiscing elit.')
+# f.close()
+
+with open('sample.txt', 'w') as f:
+    f.write('Lorem ipsum dolor sit amet, consectetur adipiscing elit.')
+```
+
+## 使用 Class 来完成
+
+```python
+class Open_File:
+    def __init__(self, filename, mode):
+        self.filename = filename
+        self.mode = mode
+
+    def __enter__(self):
+        self.file = open(self.filename, self.mode)
+        return self.file
+
+    def __exit__(self, exc_type, exc_val, traceback):
+        self.file.close()
+
+
+with Open_File('sample.txt', 'w') as f:
+    f.write('Testing')
+
+print(f.closed)
+```
+
+## 使用函数完成
+
+```python
+from contextlib import contextmanager
+
+
+@contextmanager
+def open_file(file, mode):
+    f = open(file, mode)
+    yield f
+    f.close()
+
+
+with open_file('sample.txt', 'w') as f:
+    f.write('Lorem ipsum dolor sit amet, consectetur adipiscing elit.')
+
+print(f.closed)
+```
