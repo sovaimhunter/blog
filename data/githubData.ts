@@ -27,6 +27,8 @@ export const projects = [
     title: 'midCut',
     category: '桌面工具',
     description: 'YouTube 视频搬运 + 中文字幕 + B 站投稿的 macOS 桌面工具。',
+    motivation:
+      '我做 midCut 的一个想法是「中间产物化」。从视频素材、字幕初稿到投稿信息，每一步都留下可以查看和修改的结果。字幕有问题，就回到字幕这一步改好再继续。这样每一步做了什么、产出了什么，都看得见。',
     tech: ['Electron', 'React', 'TypeScript', 'ffmpeg'],
     repo: 'https://github.com/sovaimhunter/midCut',
   },

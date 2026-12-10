@@ -146,7 +146,7 @@ export default async function GithubPage() {
             全部仓库 ↗
           </Link>
         </div>
-        <div className="grid items-start gap-6 md:grid-cols-2">
+        <div className="grid gap-6 md:grid-cols-2">
           {projects.map((p) => (
             <article
               key={p.title}
@@ -166,9 +166,15 @@ export default async function GithubPage() {
                   {p.category}
                 </span>
                 <h3 className="mt-1 text-lg font-bold">{p.title}</h3>
-                <p className="mt-2 flex-1 text-sm text-gray-600 dark:text-gray-300">
-                  {p.description}
-                </p>
+                <div className="mt-2 flex-1 text-sm text-gray-600 dark:text-gray-300">
+                  <p>{p.description}</p>
+                  {p.motivation && (
+                    <div className="mt-4 border-t border-gray-100 pt-3 dark:border-gray-800">
+                      <h4 className="font-semibold text-gray-800 dark:text-gray-100">为什么做它</h4>
+                      <p className="mt-1 leading-6">{p.motivation}</p>
+                    </div>
+                  )}
+                </div>
                 <ul className="mt-3 flex flex-wrap gap-2">
                   {p.tech.map((t) => (
                     <li
