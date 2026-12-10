@@ -1,6 +1,6 @@
 const headerNavLinks = [
   { href: '/blog', title: 'Blog' },
-  { href: '/diary', title: '日记' },
+  { href: '/github', title: 'GitHub' },
   { href: '/about', title: '关于我' },
 ]
 

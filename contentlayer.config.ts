@@ -165,22 +165,9 @@ export const Authors = defineDocumentType(() => ({
   computedFields,
 }))
 
-export const Diary = defineDocumentType(() => ({
-  name: 'Diary',
-  filePathPattern: 'diary/**/*.mdx',
-  contentType: 'mdx',
-  fields: {
-    title: { type: 'string', required: true },
-    date: { type: 'date', required: true },
-    draft: { type: 'boolean' },
-    summary: { type: 'string' },
-  },
-  computedFields,
-}))
-
 export default makeSource({
   contentDirPath: 'data',
-  documentTypes: [Blog, Authors, Diary],
+  documentTypes: [Blog, Authors],
   mdx: {
     cwd: process.cwd(),
     remarkPlugins: [

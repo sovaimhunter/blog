@@ -12,7 +12,7 @@ const siteMetadata = {
   socialBanner: '/static/images/social-banner.png',
   // mastodon: 'https://mastodon.social/@mastodonuser',
   // email: '',
-  // github: '',
+  github: 'https://github.com/sovaimhunter',
   // x: 'https://twitter.com/x',
   // twitter: 'https://twitter.com/Twitter',
   // facebook: 'https://facebook.com',

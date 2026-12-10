@@ -1,0 +1,448 @@
+---
+title: WebPack
+date: '2026-10-06'
+tags: [Architect]
+summary: Webpack 配置要点：Loader、图片打包、ESLint、Babel、dev server、PostCSS 和 SourceMap。
+---
+
+- JavaScript 的打包
+  1.  将 ES6 -> ES5
+  2.  TypeScript 的处理，将其转换成 JavaScript
+- CSS 的处理
+  1.  CSS 文件模块的加载、提取；
+  2.  Less、Sass等预处理器的处理
+- 资源文件img、font
+  1.  图片 img 文件、字体 font 文件的加载
+- HTML资源的处理
+  1.  打包 HTML 资源文件
+
+## 导入导出配置
+
+1. 入口`entry`
+2. 输出`output`
+
+```js
+const path = require('path')
+
+module.exports = {
+  entry: './src/main.js', // 入口文件
+  output: {
+    filename: 'bundle.js', // 导出文件名
+    path: path.resolve(__dirname, './build'), // 绝对路径
+  },
+}
+```
+
+## Loader
+
+1. 事实上`webpack`在处理应用程序时，它会根据命令或者配置文件找到入口文件；
+2. 从入口开始，会生成一个**依赖关系图**，这个图会包含应用程序中所需的所有模块（JS 文件、 CSS 文件 、图片、字体）
+3. 然后遍历图结构，打包一个个模块(根据文件的不同使用不同的 loader 来解析)
+   1. CSS
+   2. Vue、JSX
+
+### Loader的配置
+
+**module.rules的配置如下：**
+
+- rules属性对应的值是一个数组：**[Rule]**
+- 数组中存放的是一个个的Rule，Rule是一个对象，对象中可以设置多个属性：
+  - **test属性**：用于对 resource（资源）进行匹配的，通常会设置成正则表达式；
+  - **use属性**：对应的值是一个数组：**[UseEntry]**
+  - **loader属性**：`Rule.use: [{ loader }]` 的简写。
+
+```js
+const path = require("path");
+
+module.exports = {
+	entry: ..., // 入口文件
+	output: {
+		...,
+		...,
+	},
+	module: {
+    rules: [
+      {
+        test: /\.css$/,
+        // loader: "css-loader" // 写法一
+        // use: ["css-loader"] // 写法二
+        // 写法三
+        use: [
+	      { loader: "style-loader "},
+          { loader: "css-loader" }
+        ]
+      }
+    ]
+  }
+}
+```
+
+CSS-loader 只能让`import "./x.css"`css模块像 JS 一样引入，还是需要`style-loader`才能应用样式
+Less 文件需要 `use: ["style-loader", "css-loader", "less-loader"]`
+
+### PostCss
+
+`postcss-loader` PostCSS 的 Loader
+
+1. PostCSS是一个通过JavaScript来转换样式的工具；
+2. 这个工具可以帮助我们进行一些CSS的转换和适配，比如自动添加浏览器前缀、css样式的重置；
+   但是实现这些功能，我们需要借助于PostCSS对应的插件；
+
+```js
+use: ['style-loader', 'css-loader', 'less-loader', 'postcss-loader']
+```
+
+`
+假如我们需要PostCSS 的`Autoprefixer`功能，我们就需要给`postcss-loader`的 option 里定义。
+
+```js
+use: [
+  'style-loader',
+  'css-loader',
+  {
+    loader: 'postcss-loader',
+    options: {
+      postcssOptions: {
+        plugins: ['autoprefixer'],
+      },
+    },
+  }, // 也可以写到 PostCSS.config.js里
+]
+
+// postcss.config.js 配置
+module.exports = {
+  plugins: ['autoprefixer'],
+}
+```
+
+可以给`user-select`这种浏览器适配度不同的 css 添加降级匹配。就是给样式加前缀比如web-kit。
+
+#### `postcss-preset-env`
+
+1. 事实上，在配置`postcss-loader`时，我们配置插件并不需要使用`autoprefixer`。
+   我们可以使用另外一个插件：`postcss-preset-env`
+2. postcss-preset-env也是一个postcss的插件；
+3. 它可以帮助我们将一些现代的CSS特性，转成大多数浏览器认识的CSS，并且会根据目标浏览器或者运行时环境添加所需的polyfill；
+4. 也包括会自动帮助我们添加`autoprefixer`（所以相当于已经内置了autoprefixer）；
+5. 能把`#6666`Hex Color转换为 RBG (0,0,0)
+
+## 图片打包
+
+- **我们当前使用的webpack版本是webpack5：**
+  - 在webpack5之前，加载这些资源我们需要使用一些loader，比如raw-loader、url-loader、file-loader；
+  - 在webpack5开始，我们可以直接使用资源模块类型（asset module type），来替代上面的这些loader；
+- **资源模块类型(asset module type)**，通过添加 4 种新的模块类型，来替换所有这些 loader：
+  **asset/resource** 发送一个单独的文件并导出 URL。
+  　✓ 之前通过使用 file-loader 实现；
+  **asset/inline** 导出一个资源的 data URI。
+  　✓ 之前通过使用 url-loader 实现；
+  **asset/source** 导出资源的源代码
+  　✓ 之前通过使用 raw-loader 实现；
+  **asset** 在导出一个 data URI 和发送一个单独的文件之间自动选择。
+  　✓ 之前通过使用 url-loader，并且配置资源体积限制实现；
+
+```js
+{
+  test: /\.(png|jpe?g|svg|gif)$/,
+  // 打包两张图片，并且这两张图片有自己的地址，将地址设置到img/bgi中
+  type: "asset/resource"
+  // 将图片转码为 base64， 然后把图片直接放到 JS 文件里。
+  // 这样就不需要请求图片了，直接写了
+  // 但是 JS 文件会很大，下载和解析时间变长，可能让首屏渲染变慢
+  // 大的图单独打包，用 URL 请求 小的图直接 base64
+  type: "asset/inline"
+
+}
+```
+
+图片的打包：
+
+1. 命名
+2. 大小控制
+
+```js
+rules: [
+  {
+    test: /\.(png|svg|jpg|jpeg|gif)$/i,
+    type: "asset",
+    generator: {
+      // 命名
+      filename: "img/[name].[hash:6][ext]"
+    },
+    parser: {
+      dataUrlCondition: {
+        maxSize: 100 * 1024
+      }
+    }
+  },
+```
+
+## ESLint
+
+可组装的 JavaScript 和 JSX 检查工具。
+
+### 1. 配置文件
+
+配置文件由很多种写法：
+
+- `.eslintrc.*`：新建文件，位于项目根目录
+  - `.eslintrc`
+  - `.eslintrc.js`
+  - `.eslintrc.json`
+  - 区别在于配置格式不一样
+- `package.json` 中 `eslintConfig`：不需要创建文件，在原有文件基础上写
+
+ESLint 会查找和自动读取它们，所以以上配置文件只需要存在一个即可
+
+`Plugin`负责介入整个构建流程。
+`loader`负责转换单个文件。
+
+## Babel
+
+JS 编译器。
+主要用于将 ES6 语法编写的代码，转换为向后兼容的 JavaScript 语法，以便能够运行在当前和旧版本的浏览器或其他环境中
+
+## Webpack server
+
+内存打包，没有输出，监视改变实现热更新
+
+## PostCSS-loader
+
+样式兼容性处理， + 样式前缀
+
+# WebPack 高级
+
+1. 提升开发体验
+2. 提升打包构建速度
+3. 减少代码体积
+4. 优化代码运行性能
+
+## SourceMap
+
+SourceMap（源代码映射）是一个用来生成源代码与构建后代码一一映射的文件的方案。
+
+它会生成一个 xxx.map 文件，里面包含源代码和构建后代码每一行、每一列的映射关系。当构建后代码出错了，会通过 xxx.map 文件，从构建后代码出错位置找到映射后源代码出错位置，从而让浏览器提示源代码文件出错位置，帮助我们更快的找到错误根源。
+
+**怎么用**
+
+通过查看 Webpack DevTool 文档可知，SourceMap 的值有很多种情况。
+
+但实际开发时我们只需要关注两种情况即可：
+
+- **开发模式：`cheap-module-source-map`**
+  - 优点：打包编译速度快，只包含行映射
+  - 缺点：没有列映射
+
+```js
+module.exports = {
+  // 其他省略
+  mode: 'development',
+  devtool: 'cheap-module-source-map',
+}
+```
+
+- **生产模式：`source-map`**
+  - 优点：包含行/列映射
+  - 缺点：打包编译速度更慢
+
+```js
+module.exports = {
+  // 其他省略
+  mode: 'production',
+  devtool: 'source-map',
+}
+```
+
+### 提升打包速度
+
+#### HotModuleReplacement - HMR热模块替换
+
+开发时我们修改了其中一个模块代码，Webpack 默认会将所有模块全部重新打包编译，速度很慢。
+所以我们需要做到修改某个模块代码，就只有这个模块代码需要重新打包编译，其他模块不变，这样打包速度就能很快。
+
+也就是 **热模块替换**：在程序运行中，替换、添加或删除模块，而无需重新加载整个页面。
+
+- oneOf 只匹配一个`loader`
+- Include/Exclude
+  - 在对 JS 文件处理时，要排除`node_modules`下面的文件。
+  - include 包含，只处理xxx文件
+  - exclude 去除，处理xxx文件外的文件
+
+#### Cache
+
+每次打包时 js 文件都要经过 Eslint 检查 和 Babel 编译，速度比较慢。
+我们可以缓存之前的 Eslint 检查 和 Babel 编译结果，这样第二次打包时速度就会更快了。
+
+对 `ESlint`检查和 `Babel` 编译结果进行缓存
+
+```js
+{
+            test: /\.js$/,
+            // exclude: /(node_modules|bower_components)/,
+            include: path.resolve(__dirname, "../src"),
+            use: {
+              loader: "babel-loader",
+            },
+            options: {
+              cacheDirectory: true, //开启 babel 缓存
+              cacheCompression: false, // 关闭缓存文件压缩
+            },
+          },
+```
+
+### Thread
+
+当项目越来越庞大时，打包速度越来越慢，甚至于需要一个下午才能打包出来代码。这个速度是比较慢的。
+我们想要继续提升打包速度，其实就是要提升 js 的打包速度，因为其他文件都比较少。
+而对 js 文件处理主要就是 eslint、babel、Terser 三个工具，所以我们要提升它们的运行速度。
+我们可以开启多进程同时处理 js 文件，这样速度就比之前的单进程打包更快了。
+
+多进程打包：开启电脑的多个进程同时干一件事，速度更快。
+**需要注意：请仅在特别耗时的操作中使用，因为每个进程启动就有大约为 600ms 左右开销。**
+`eslint-webpack-plugin`已经不支持 parallel 了
+
+#### Tree-Shaking
+
+开发时我们定义了一些工具函数库，或者引用第三方工具函数库或组件库。
+如果没有特殊处理的话我们打包时会引入整个库，但是实际上可能我们可能只用上极小部分的功能。
+这样将整个库都打包进来，体积就太大了。
+
+#### Babel
+
+Babel 为编译的每个文件都插入了辅助代码，使代码体积过大！
+
+Babel 对一些公共方法使用了非常小的辅助代码，比如 `_extend`。默认情况下会被添加到每一个需要它的文件中。
+
+你可以将这些辅助代码作为一个独立模块，来避免重复引入。
+
+**是什么**
+
+`@babel/plugin-transform-runtime`：禁用了 Babel 自动对每个文件的 runtime 注入，而是引入 `@babel/plugin-transform-runtime` 并且使所有辅助代码从这里引用。
+
+#### Code Split
+
+打包代码时会将所有 js 文件打包到一个文件中，体积太大了。我们如果只要渲染首页，就应该只加载首页的 js 文件，其他文件不应该加载。
+
+所以我们需要将打包生成的文件进行代码分割，生成多个 js 文件，渲染哪个页面就只加载某个 js 文件，这样加载的资源就少，速度就更快。
+
+**是什么**
+
+代码分割（Code Split）主要做了两件事：
+
+```js
+module.exports = {
+  entry: {
+    app: './src/app.js',
+    main: './src/main.js',
+  },
+  output: {
+    path: path.resolve(__dirname, 'dist'),
+    filename: 'js/[name].js', // 多入口要用 [name]，否则文件名冲突
+  },
+  optimization: {
+    splitChunks: {
+      chunks: 'all', // 对所有模块（同步和异步）都做分割
+      cacheGroups: {
+        default: {
+          minChunks: 2, // 至少被 2 个 chunk 引用才抽取
+          minSize: 0, // 抽取的最小体积，设为 0 才能抽出小函数
+          priority: -20,
+          reuseExistingChunk: true, // 已经抽过的模块直接复用，不重复打包
+        },
+      },
+    },
+  },
+}
+```
+
+1. 分割文件：将打包生成的文件进行分割，生成多个 js 文件。
+   1. 提取公共函数
+2. 按需加载：需要哪个文件就加载哪个文件。
+3. 动态导入
+
+```js
+document.getElementById('btn').onclick = function () {
+  // import 动态导入：会将动态导入的文件代码分割（拆分成单独模块），在需要使用的时候自动加载
+  import('./count')
+    .then((res) => {
+      console.log('模块加载成功', res.default(2, 1))
+    })
+    .catch((err) => {
+      console.log('模块加载失败', err)
+    })
+}
+```
+
+单入口
+
+#### Preload & Prefetch
+
+`Preload`：告诉浏览器立即加载资源。
+`Prefetch`：告诉浏览器在空闲时才开始加载资源。
+
+它们共同点：
+
+- 都只会加载资源，并不执行。
+- 都有缓存。
+
+它们区别：
+
+- `Preload` 加载优先级高，`Prefetch` 加载优先级低。
+- `Preload` 只能加载当前页面需要使用的资源，`Prefetch` 可以加载当前页面资源，也可以加载下一个页面需要使用的资源。
+
+总结：
+当前页面优先级高的资源用 `Preload` 加载。  
+下一个页面需要使用的资源用 `Prefetch` 加载。
+
+#### Network Cache
+
+```js
+optimization: {
+  // 压缩的操作
+  minimizer: [...],
+  // 代码分割配置
+  splitChunks: {
+    chunks: "all",
+    // 其他都用默认值
+  },
+  runtimeChunk: {
+    name: (entrypoint) => `runtime~${entrypoint.name}.js`,
+  },
+},
+```
+
+1. runtimeChunk 是干什么的
+
+它把 webpack 的**运行时代码**单独抽成一个文件。运行时代码就是 webpack 用来加载、管理模块的那部分逻辑，其中包括一张**chunk id 对应哪个文件名"的清单**，比如：
+
+```
+count 这个 chunk → static/js/count.a1b2c3.js
+```
+
+2. 为什么要抽出来
+
+这和**缓存**有关。生产环境一般用 `[contenthash]` 给文件命名，内容不变文件名就不变，浏览器可以长期缓存。
+
+问题来了：`main.js` 里动态 `import("./count")`，那 `main.js` 里就要记录 `count.a1b2c3.js` 这个文件名。当你只改了 `count.js`：
+
+1. `count.js` 的 hash 变了（正常，它确实改了）
+2. `main.js` 里记录的文件名跟着变了，所以 **`main.js` 的 hash 也变了**
+3. 结果用户要重新下载 `main.js`，哪怕它的业务代码一行没动
+
+把这张清单抽到 `runtime~main.js` 里之后，改 `count.js` 只会让 `count.js` 和体积很小的 runtime 文件变化，`main.js` 保持不变，继续命中缓存。
+
+#### Core-js
+
+1. **为什么**
+
+过去我们使用 babel 对 js 代码进行了兼容性处理，其中使用@babel/preset-env 智能预设来处理兼容性问题。
+
+它能将 ES6 的一些语法进行编译转换，比如箭头函数、点点点运算符等。但是如果是 async 函数、promise 对象、数组的一些方法（includes）等，它没办法处理。
+
+所以此时我们 js 代码仍然存在兼容性问题，一旦遇到低版本浏览器会直接报错。所以我们想要将 js 兼容性问题彻底解决
+
+2. **是什么**
+
+`core-js` 是专门用来做 ES6 以及以上 API 的 `polyfill`。
+
+`polyfill` 翻译过来叫做垫片/补丁。就是用社区上提供的一段代码，让我们在不兼容某些新特性的浏览器上，使用该新特性。

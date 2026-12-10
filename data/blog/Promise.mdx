@@ -1,0 +1,253 @@
+---
+title: Promise
+date: '2026-05-29'
+tags: [javascript]
+summary: 从回调地狱讲到 Promise A+ 规范，then / catch 返回新 Promise 的规则与链式调用。
+---
+
+`return new Error()` 也是正常返回，`throw 1`也是报错！
+`return`就是找`fulFilled` 的回调。 `throw`就是找`rejected`的回调。
+
+`Promise`的诞生是因为回调地狱`callback hell`
+
+```js
+function sendMessage(name, onFulffiled, onRejected) {
+  console.log(123)
+
+  setTimeout(() => {
+    if (Math.random() < 0.1) {
+      onFulffiled()
+    } else {
+      onRejected()
+    }
+  }, 1000)
+}
+
+const callbackChain = () =>
+  sendMessage(
+    'Q1',
+    function () {},
+    () =>
+      sendMessage(
+        'Q2',
+        function () {},
+        () =>
+          sendMessage(
+            'Q3',
+            function () {},
+            () => {
+              console.log('失败了')
+            }
+          )
+      )
+  )
+```
+
+## `Promise`规范
+
+### A+ 规范
+
+1. 所有的异步场景，都可以看作是一个异步任务，每个异步任务，在 JS 中，都应该表现为一个对象，该对象称之为`Promise`对象，也叫做任务对象
+2. 每个任务对象，都应该有两个阶段、三个状态
+   1. 未决阶段`unsettled`：`pending`
+   2. 已决阶段`settled`：`fulfilled`、`rejected`
+      它们存在以下逻辑：1. 任务总是从未决阶段到已决状态，无法逆行 2. 任务总是从挂起状态到完成、失败状态，无法逆行 3. 时间无法倒流，任务一旦完成或失败，状态就固定下来，无法刚才吧
+3. 挂起->完成，叫`resolve`, ->失败，就是`reject`。任务完成时，可能有一个相关数据`data`，失败时，则可能有一个失败原因`error`。
+4. 可以针对任务进行后续处理，处理`data`叫`onFulsilled`，处理`error`叫`onRejected`
+
+### API
+
+```js
+const pro = new Promise((resolve, reject) => {
+  if (Math.random() > 0.1) {
+    resolve(1)
+  } else {
+    reject(2)
+  }
+})
+
+pro
+  .then(
+    (data) => {
+      console.log(data)
+      return 1
+    }, // onFulfilled，参数为 pro resolve 的值
+    (error) => {
+      throw new Error('')
+    }
+    // onRejected，参数为 pro reject 的原因；这里抛错 → 新 Promise 变 rejected
+  )
+  .then(
+    (reply) => {
+      console.log(reply)
+      // pro 成功时走这里，reply 为 1
+    },
+    (error) => {
+      console.log(error)
+      // pro 失败时走这里，error 为上面抛出的 Error("")，不是 undefined
+    }
+  )
+```
+
+## catch方法
+
+```js
+.catch(onRejected) // 等效于以下
+.then(null, onRejected);
+```
+
+也就是不对`onFulfilled`进行处理。
+
+## then 方法
+
+1. `then` 方法必定会返回一个新的`Promise`
+   可以理解为后续处理也是一个任务
+2. 新任务的状态取决于后续处理
+   - 若没有相关的后续处理，新任务的状态和前任务一致，数据为前任务的数据
+
+```js
+const pro1 = new Promise((resolve, reject) => {
+  console.log('学')
+  reject('出错了')
+})
+
+const pro2 = pro1.then(() => {
+  console.log('123')
+})
+
+setTimeout(() => {
+  console.log(pro2) // Promise { <rejected> '出错了' }
+}, 1000)
+
+// 或者是 不处理 onFulfilled 情况
+const pro1 = new Promise((resolve, reject) => {
+  console.log('学')
+  resolve('111') // 给个拒绝原因，方便观察
+})
+
+const pro2 = pro1.catch(() => {
+  console.log('123')
+})
+
+setTimeout(() => {
+  console.log(pro2) // Promise { '111' } 状态穿透了，pro1.catch()没处理，直接用 pro1
+}, 1000)
+```
+
+- 若有后续处理，但还未执行，新任务挂起。
+
+```js
+const pro1 = new Promise((resolve, reject) => {
+  console.log('学')
+  setTimeout(() => {
+    resolve(1)
+  }, 2000)
+})
+
+const pro2 = pro1.catch(() => {
+  console.log('123')
+})
+
+setTimeout(() => {
+  console.log(pro2) // Promise { <pending> }
+}, 1000)
+```
+
+- 若后续处理执行了，则根据后续情况的情况确定新任务的状态
+  - 后续处理执行无错，新任务的状态为完成，数据为后续处理的数据
+
+```js
+const pro1 = new Promise((resolve, reject) => {
+  console.log('学')
+
+  const a = null
+  a.toString()
+})
+
+const pro2 = pro1.catch(() => {
+  console.log('123')
+})
+
+setTimeout(() => {
+  console.log(pro2) // Promise { undefined }
+}, 1000)
+```
+
+    - 后续处理执行有错，新任务的状态为失败，数据为异常对象
+
+```js
+const pro1 = new Promise((resolve, reject) => {
+  console.log('学')
+
+  const a = null
+  a.toString()
+})
+
+const pro2 = pro1.catch((error) => {
+  throw new TypeError(error)
+})
+
+setTimeout(() => {
+  console.log(pro2)
+  // Promise { <rejected> TypeError: TypeError: Cannot read properties of null (reading 'toString') }
+}, 1000)
+```
+
+    - 后续执行后返回的是一个任务对象，新任务的状态和数据与该任务对象一致
+
+```js
+const pro1 = new Promise((resolve, reject) => {
+  console.log('学')
+})
+
+const pro2 = pro1.then(() => {
+  return new Promise(() => {})
+})
+
+setTimeout(() => {
+  console.log(pro2) // Promise { <pending> }
+}, 1000)
+```
+
+## 链式调用
+
+```js
+const pro = pro1.then().then().then()
+// pro 与 最后一个then 返回的promise状态一样
+```
+
+因此回调地狱会变成
+
+```js
+function sendMessage(name) {
+  return new Promise((resolve, reject) => {
+    if (Math.random() < 0.5) {
+      resolve(name)
+    } else {
+      throw name
+    }
+  })
+}
+sendMessage('Q1')
+  .catch((name) => {
+    console.log('追求' + name + '失败')
+    return sendMessage('Q2')
+  })
+  .catch((name) => {
+    console.log('追求' + name + '失败')
+    return sendMessage('Q3')
+  })
+  .catch((name) => {
+    console.log('追求' + name + '失败')
+    return sendMessage('Q4')
+  })
+  .then(
+    (name) => {
+      console.log('拿下' + name)
+      console.log('终于成功了')
+    },
+    () => {
+      console.log('一辈子单身')
+    }
+  )
+```
