@@ -87,6 +87,7 @@ function createTagCount(allBlogs) {
 function createYearCount(allBlogs) {
   const yearCount: Record<string, number> = {}
   allBlogs.forEach((file) => {
+    if (isProduction && file.draft === true) return
     const fileYear = new Date(file.date).getFullYear().toString()
     if (fileYear in yearCount) {
       yearCount[fileYear]++

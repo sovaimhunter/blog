@@ -1,1 +1,9 @@
-{"python":10,"agent":3,"project":2,"architect":2,"react":2,"computer-network":1,"algorithm":1,"javascript":3}
+{
+  "algorithm": 1,
+  "javascript": 3,
+  "react": 2,
+  "agent": 3,
+  "python": 10,
+  "architect": 2,
+  "computer-network": 1
+}
