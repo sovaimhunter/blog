@@ -1,8 +1,8 @@
 import Image from '@/components/Image'
 import Link from '@/components/Link'
 import { genPageMetadata } from 'app/seo'
-import { githubUser, contributions, projects } from '@/data/githubData'
-import { fetchCalendar, fetchStars, type Day } from './fetchGithub'
+import { githubUser, contributionExclude, contributionNotes, projects } from '@/data/githubData'
+import { fetchCalendar, fetchContributions, fetchStars, type Day } from './fetchGithub'
 
 export const metadata = genPageMetadata({ title: 'GitHub' })
 export const revalidate = 86400
@@ -74,10 +74,13 @@ function Heatmap({ weeks }: { weeks: Day[][] }) {
 }
 
 export default async function GithubPage() {
-  const [weeks, stars] = await Promise.all([
+  const [weeks, contributions] = await Promise.all([
     fetchCalendar(githubUser),
-    Promise.all(contributions.map((c) => fetchStars(c.repo))),
+    fetchContributions(githubUser, contributionExclude),
   ])
+  const repos = [...new Set((contributions ?? []).map((c) => c.repo))]
+  const starList = await Promise.all(repos.map((r) => fetchStars(r)))
+  const stars = Object.fromEntries(repos.map((r, i) => [r, starList[i]]))
 
   return (
     <div className="space-y-14 pb-8 pt-6">
@@ -107,34 +110,60 @@ export default async function GithubPage() {
         </section>
       )}
 
-      <section>
-        <h2 className="mb-4 text-xl font-bold">开源贡献</h2>
-        <ul className="space-y-4">
-          {contributions.map((c, i) => (
-            <li key={c.url}>
-              <Link
-                href={c.url}
-                className="block rounded-lg border border-gray-200 p-5 transition hover:border-primary-500 dark:border-gray-700 dark:hover:border-primary-400"
-              >
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                  <span className="font-semibold">{c.repo}</span>
-                  {stars[i] != null && (
-                    <span className="text-gray-500 dark:text-gray-400">
-                      ★ {formatStars(stars[i] as number)}
-                    </span>
-                  )}
-                  <span className="rounded-full bg-purple-100 px-2 py-0.5 text-xs font-medium text-purple-700 dark:bg-purple-900/50 dark:text-purple-300">
-                    Merged
-                  </span>
-                  <span className="text-gray-500 dark:text-gray-400">{c.mergedAt}</span>
-                </div>
-                <p className="mt-2 break-words font-mono text-sm">{c.title}</p>
-                <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">{c.summary}</p>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
+      {contributions && contributions.length > 0 && (
+        <section>
+          <h2 className="mb-4 text-xl font-bold">开源贡献</h2>
+          <ul className="space-y-4">
+            {contributions.map((c) => {
+              const badge =
+                c.kind === 'pr'
+                  ? [
+                      'Merged PR',
+                      'bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300',
+                    ]
+                  : c.state === 'open'
+                    ? [
+                        'Issue · Open',
+                        'bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-300',
+                      ]
+                    : [
+                        'Issue · Closed',
+                        'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300',
+                      ]
+              const star = stars[c.repo]
+              return (
+                <li key={c.key}>
+                  <Link
+                    href={c.url}
+                    className="block rounded-lg border border-gray-200 p-5 transition hover:border-primary-500 dark:border-gray-700 dark:hover:border-primary-400"
+                  >
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                      <span className="font-semibold">
+                        {c.repo}#{c.number}
+                      </span>
+                      {star != null && (
+                        <span className="text-gray-500 dark:text-gray-400">
+                          ★ {formatStars(star)}
+                        </span>
+                      )}
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${badge[1]}`}>
+                        {badge[0]}
+                      </span>
+                      <span className="text-gray-500 dark:text-gray-400">{c.date}</span>
+                    </div>
+                    <p className="mt-2 break-words font-mono text-sm">{c.title}</p>
+                    {contributionNotes[c.key] && (
+                      <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+                        {contributionNotes[c.key]}
+                      </p>
+                    )}
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
 
       <section>
         <div className="mb-4 flex items-baseline justify-between">

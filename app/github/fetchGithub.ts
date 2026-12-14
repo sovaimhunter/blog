@@ -51,3 +51,71 @@ export async function fetchStars(repo: string): Promise<number | null> {
     return null
   }
 }
+
+export type Contribution = {
+  key: string // owner/repo#编号
+  repo: string
+  number: number
+  kind: 'pr' | 'issue'
+  state: 'open' | 'closed'
+  title: string
+  url: string
+  date: string // PR 用合并日期，Issue 用创建日期
+}
+
+type SearchItem = {
+  repository_url: string
+  number: number
+  state: 'open' | 'closed'
+  title: string
+  html_url: string
+  created_at: string
+  pull_request?: { merged_at: string | null }
+}
+
+async function searchIssues(q: string): Promise<SearchItem[]> {
+  const res = await fetch(
+    `https://api.github.com/search/issues?per_page=100&q=${encodeURIComponent(q)}`,
+    {
+      next: { revalidate: DAY },
+      headers: process.env.GITHUB_TOKEN
+        ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` }
+        : undefined,
+    }
+  )
+  if (!res.ok) throw new Error(`GitHub search ${res.status}`)
+  return (await res.json()).items
+}
+
+// 别人仓库里我提的：已合并的 PR + 全部 Issue；失败时返回 null，页面隐藏这一节
+export async function fetchContributions(
+  user: string,
+  exclude: string[]
+): Promise<Contribution[] | null> {
+  try {
+    const [prs, issues] = await Promise.all([
+      searchIssues(`author:${user} -user:${user} is:pr is:merged`),
+      searchIssues(`author:${user} -user:${user} is:issue`),
+    ])
+    const toItem = (it: SearchItem, kind: Contribution['kind']): Contribution => {
+      const repo = it.repository_url.split('/repos/')[1]
+      return {
+        key: `${repo}#${it.number}`,
+        repo,
+        number: it.number,
+        kind,
+        state: it.state,
+        title: it.title,
+        url: it.html_url,
+        date: (it.pull_request?.merged_at ?? it.created_at).slice(0, 10),
+      }
+    }
+    const byDate = (a: Contribution, b: Contribution) => b.date.localeCompare(a.date)
+    return [
+      ...prs.map((it) => toItem(it, 'pr')).sort(byDate),
+      ...issues.map((it) => toItem(it, 'issue')).sort(byDate),
+    ].filter((c) => !exclude.includes(c.key))
+  } catch {
+    return null
+  }
+}

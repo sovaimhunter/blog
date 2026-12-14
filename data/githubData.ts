@@ -1,17 +1,14 @@
 export const githubUser = 'sovaimhunter'
 
-// 给别人仓库提的、已合并的 PR
-export const contributions = [
-  {
-    repo: 'stablyai/orca',
-    title:
-      'fix(network): treat the IPv6 benchmarking range 2001:2::/48 as non-public so MCP sign-in works under TUN Fake-IP',
-    summary:
-      '开着 Clash TUN Fake-IP 时，假 IP 落在 2001:2::/48 被当成公网地址，导致 MCP 登录失败。把这个保留网段归为非公网后修复。',
-    url: 'https://github.com/stablyai/orca/pull/62672',
-    mergedAt: '2026-12-10',
-  },
-]
+// 别人仓库里我提的 PR（已合并）和 Issue 会自动从 GitHub 拉取，这里只放例外
+// 不想展示的条目，写成 "owner/repo#编号"
+export const contributionExclude = ['biliup/biliup#875', 'biliup/biliup#876']
+
+// 想给某一条补一句中文说明时写在这里，key 同上
+export const contributionNotes: Record<string, string> = {
+  'stablyai/orca#62672':
+    '开着 Clash TUN Fake-IP 时，假 IP 落在 2001:2::/48 被当成公网地址，导致 MCP 登录失败。把这个保留网段归为非公网后修复。',
+}
 
 export const projects = [
   {
