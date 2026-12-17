@@ -1,11 +1,161 @@
 ---
 title: VibeCoding 思考
-date: '2026-11-18'
+date: '2026-12-13'
 tags: [VibeCoding]
-summary: VibeCoding 与 声明式编程
-draft: true
+summary: 从声明式编程想到 Vibe Coding 的黑箱问题，再到 Potato 和 Matt 推荐的一套 Skills：想清楚需求、验证先行、事后复盘。
 ---
 
-# VibeCoding
+# 从一门课说起
 
-VibeCoding 的本质是不是声明式编程，我们输入 Prompt（我们想要的结果），LLM 输出结果。
+这篇的启发主要来自我这学期选的一门课，讲的是声明式编程，主要内容是 Prolog 和 Haskell。不知道是不是为了迎合 AI 的热度，其中有一节课抛出了一个问题：
+
+> 我们现在这种「许愿式编程」，或者说「妄想式编程」，是不是就是声明式编程，只不过换成了自然语言？
+
+那节课从 Vibe Coding 这个词出发，先大概讲了它的含义，然后继续讲 Prolog。
+
+## 只说要什么，不说怎么做
+
+Prolog 的求解方式是：我们描述想要的结果，解释器通过合一和回溯，自己把满足条件的答案找出来。求解的过程我们并不知道，也不需要知道。
+
+SQL 也是一样。写查询时只需要说清楚：
+
+- 要哪张表的哪几列
+- 筛选条件是什么
+- 按什么顺序排
+- 跳过多少条、取多少条
+
+```sql
+SELECT title, created_at
+FROM posts
+WHERE tag = 'Agent'
+ORDER BY created_at DESC
+LIMIT 10 OFFSET 20;
+```
+
+至于走不走索引、先过滤还是先排序，是数据库自己的事。我只描述「我要什么」，「怎么找到」交给执行引擎。
+
+Vibe Coding 看起来就是这样：我用自然语言描述想要的东西，LLM 负责把它变成代码。
+
+## 我的担心：越来越大的黑箱
+
+于是我想到一个问题：Vibe Coding 的过程中如果不及时插手，代码就会变成一个无法理解的黑箱，而且会越来越大，大到让人不想再去看代码。
+
+SQL 的黑箱是可信的，因为数据库的执行过程经过了几十年的验证；但 AI 写出来的代码没有这样的保证。
+
+所以我当时的想法是：写一个 Skill，让 Coding Agent 在编程过程中，对每个需求先列出实现过程，开发者不用看具体代码，也能掌控整个工程。
+
+然后就期末考试了。考完实践了一下，结果和我想象的相去甚远，这里就不多说了。
+
+# Potato 和 Matt 的 Skills
+
+12 月 Potato 非常火，我也看了一下她的[视频](https://www.youtube.com/watch?v=O_zcc6Xl12g&t=217s)。说实话没什么触动，感觉离我很远，很难实践，我也不太相信。不过这不是重点。
+
+重点是之后被推荐了她用的一些 Skills，还有 [Matt Pocock](https://www.youtube.com/@mattpocockuk) 的。下面按开发的顺序说。
+
+## 想清楚需求
+
+### in-your-own-words 与 grilling
+
+这两个做的是同一件事，区别在于起点：
+
+- **in-your-own-words**：需求我能说清楚，让 AI 用自己的话复述一遍，对齐理解
+- **grilling**：需求我还说不清楚，让 AI 主动追问
+
+grilling 更接近我最初的想法。它会不停追问开发者脑子里模糊的想法（很多时候是产品层面的），把想法一步步落地，变成真实可实现的东西。
+
+我原本想的实现方法是用 Claude Code 的 Hook：先对用户输入做一次意图识别，再判断要不要开始拆解需求。后来发现 Skill 的 frontmatter 里加一行 `disable-model-invocation: true` 就够了：模型不会主动加载这个 Skill，只能由我手动触发。
+
+```markdown
+---
+name: grill-me
+description: A relentless interview to sharpen a plan or design.
+disable-model-invocation: true
+---
+
+Run a `/grilling` session.
+```
+
+### reframe 与 sharpen
+
+reframe 这里就不赘述了，很好用，就是名字有点像黑话。推荐直接去看这个[视频](https://www.bilibili.com/video/BV1vfyczoE7U)。
+
+### to-spec 与 to-tickets
+
+to-spec 把前面聊清楚的东西精炼成一份技术文档。
+
+再配合 to-tickets 打一套组合拳：把技术文档拆成一个个能独立完成、能闭环的小任务，还会标出任务之间的阻塞和依赖关系。这正好适合并行跑多个 Agent。视频里的做法是把这些任务上传成 GitHub Issue，再一个一个完成。
+
+## 写代码：**验证先行**
+
+接下来才是写代码。但他们都推荐 **验证先行**。
+
+### create-verification-skill
+
+这个 Skill 会先分析项目：要借助什么工具、怎么收集证据、怎么验证结果，然后把这些沉淀成一个验证用的 Skill。
+
+也就是先把验证搭好，再开始任务。这样 Agent 就能做到：自己写、自己验证、自己发现问题、自己修复。
+
+### TDD
+
+然后是 TDD，测试驱动开发。
+
+测试只验证 **表现出来的行为**，而不是内部代码。视频里给的原因是：代码会重构，我们只要保证对外表现一致就够了。
+
+Potato 修 Bug 的做法也是这个思路：
+
+1. 先写一个能稳定复现 Bug 的测试，证明问题存在
+2. 再修改代码
+3. 最后运行测试，确认通过
+
+不管是实现新需求还是修 Bug，都是测试先行：把问题和需求都变成可以验证的东西。
+
+## 其他
+
+- **handoff**：Matt 的 handoff 用来做任务交接。我感觉像 Orca 这样的 Agent 编排工具已经实现了类似的能力，虽然不清楚它的内部机制。
+- **bro**：这个确实重要。AI 写的东西经常不像人话，没有重点，看多了感觉自己都看不懂文字了。
+
+# 写完之后：Correct 与 Retro
+
+最后是 AI 写完之后的 Correct 和 Retro，目的是不让 AI 在同一个问题上反复犯错。
+
+## Correct：用代码约束，而不是用文字约束
+
+核心思路是：在代码层面做约束，让代码本身成为上下文，而不是在文档里一条又一条地加文字规则。约束手段从强到弱排列：
+
+1. **架构约束**：从设计上消除犯错的可能
+2. **编程语言的约束**：类型系统等
+3. **自动化检查**：lint 等
+4. **自动化测试**
+5. **文档规则**
+
+越靠上的约束越硬、越可靠，文档规则排在最后。能用上层手段解决的，就不要写成文档规则，这是一个倒金字塔。
+
+## Retro：改进工作环境
+
+Retro 是对整段对话做复盘，由 AI 提出对开发环境的改进建议。通过改变工作环境，让 AI 的表现越来越好。
+
+## No Prose
+
+检查文档里的规则，看看哪些可以用代码体现、挪到倒金字塔更上层的位置，而不是继续留在文字里。
+
+还可以做消融实验：去掉某条提示词，比较 Agent 写出的代码有没有变化，以此判断这条提示词是否有效、要不要删除。
+
+## Improve codebase architecture
+
+把难以理解的模块拆开，并生成一个 HTML 页面，直观地看拆分后模块的新结构。
+
+# 回到开头
+
+回到课上那个问题：Vibe Coding 确实很像声明式编程，我们只说「要什么」。但和 SQL 不同的是，它的求解过程不可信，所以上面这些 Skills 做的事情，其实是在「要什么」之外补上了两样东西：把需求说清楚，以及能验证结果。
+
+# 整个循环
+
+把上面这些 Skills 串起来，就是下面这个循环：先想清楚需求，再搭好验证，然后让 Agent 自己写、自己验证、自己修复，写完之后做 Correct 和 Retro。Retro 改进的是工作环境，所以下一个需求会从更好的起点开始。
+
+![Skills 完成的一个循环](/static/images/VibeCoding/skills-loop.svg)
+
+# 参考
+
+- [Potato - YouTube 视频](https://www.youtube.com/watch?v=O_zcc6Xl12g&t=217s)
+- [Matt Pocock - YouTube 频道](https://www.youtube.com/@mattpocockuk)
+- [reframe 介绍 - Bilibili 视频](https://www.bilibili.com/video/BV1vfyczoE7U)

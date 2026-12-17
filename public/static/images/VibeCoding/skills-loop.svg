@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" width="960" height="400" font-family="-apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif">
+  <style>
+    .col { fill: #f8fafc; stroke: #cbd5e1; stroke-width: 1.2; }
+    .head { font-size: 16px; font-weight: 700; fill: #0f172a; }
+    .pill { fill: #ffffff; stroke: #93c5fd; stroke-width: 1.2; }
+    .mono { font-family: 'SF Mono', Menlo, Consolas, monospace; font-size: 12.5px; fill: #1d4ed8; }
+    .zh { font-size: 13px; fill: #334155; }
+    .note { font-size: 12px; fill: #64748b; }
+    .arrow { stroke: #2563eb; stroke-width: 2; fill: none; }
+    .back { stroke: #f97316; stroke-width: 2; fill: none; stroke-dasharray: 6 4; }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+    <marker id="b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f97316"/></marker>
+  </defs>
+  <rect width="960" height="400" rx="14" fill="#ffffff"/>
+  <text x="480" y="30" text-anchor="middle" class="head" font-size="17">Skills 完成的一个循环</text>
+
+  <!-- ① 想清楚需求 -->
+  <rect class="col" x="20" y="48" width="210" height="244" rx="12"/>
+  <text x="125" y="76" text-anchor="middle" class="head">① 想清楚需求</text>
+  <rect class="pill" x="30" y="94" width="190" height="34" rx="8"/><text x="125" y="115" text-anchor="middle" class="mono">in-your-own-words</text>
+  <rect class="pill" x="30" y="138" width="190" height="34" rx="8"/><text x="125" y="159" text-anchor="middle" class="mono">grilling</text>
+  <rect class="pill" x="30" y="182" width="190" height="34" rx="8"/><text x="125" y="203" text-anchor="middle" class="mono">reframe · sharpen</text>
+  <rect class="pill" x="30" y="226" width="190" height="34" rx="8"/><text x="125" y="247" text-anchor="middle" class="mono">to-spec → to-tickets</text>
+  <text x="125" y="280" text-anchor="middle" class="note">模糊想法 → 可独立完成的小任务</text>
+
+  <!-- ② 验证先行 -->
+  <rect class="col" x="256" y="48" width="210" height="244" rx="12"/>
+  <text x="361" y="76" text-anchor="middle" class="head">② 验证先行</text>
+  <rect class="pill" x="266" y="94" width="190" height="62" rx="8"/>
+  <text x="361" y="119" text-anchor="middle" class="mono" font-size="11">create-verification-skill</text>
+  <text x="361" y="141" text-anchor="middle" class="zh">先搭好怎么验证</text>
+  <rect class="pill" x="266" y="168" width="190" height="62" rx="8"/>
+  <text x="361" y="193" text-anchor="middle" class="mono">TDD</text>
+  <text x="361" y="215" text-anchor="middle" class="zh">先写测试，只测行为</text>
+  <text x="361" y="280" text-anchor="middle" class="note">需求和 Bug 都变成可验证的东西</text>
+
+  <!-- ③ 写代码 -->
+  <rect class="col" x="492" y="48" width="210" height="244" rx="12"/>
+  <text x="597" y="76" text-anchor="middle" class="head">③ Agent 写代码</text>
+  <rect class="pill" x="512" y="94" width="160" height="30" rx="8"/><text x="592" y="114" text-anchor="middle" class="zh">自己写</text>
+  <rect class="pill" x="512" y="138" width="160" height="30" rx="8"/><text x="592" y="158" text-anchor="middle" class="zh">自己验证</text>
+  <rect class="pill" x="512" y="182" width="160" height="30" rx="8"/><text x="592" y="202" text-anchor="middle" class="zh">发现问题</text>
+  <rect class="pill" x="512" y="226" width="160" height="30" rx="8"/><text x="592" y="246" text-anchor="middle" class="zh">自己修复</text>
+  <path class="arrow" d="M592,124 V136" marker-end="url(#a)"/>
+  <path class="arrow" d="M592,168 V180" marker-end="url(#a)"/>
+  <path class="arrow" d="M592,212 V224" marker-end="url(#a)"/>
+  <path class="arrow" d="M672,241 H688 V109 H676" marker-end="url(#a)"/>
+  <text x="597" y="280" text-anchor="middle" class="note">多个任务可以并行跑</text>
+
+  <!-- ④ 写完之后 -->
+  <rect class="col" x="728" y="48" width="210" height="244" rx="12"/>
+  <text x="833" y="76" text-anchor="middle" class="head">④ 写完之后</text>
+  <rect class="pill" x="738" y="94" width="190" height="34" rx="8"/><text x="833" y="115" text-anchor="middle" class="zh">Correct：用代码约束</text>
+  <rect class="pill" x="738" y="138" width="190" height="34" rx="8"/><text x="833" y="159" text-anchor="middle" class="zh">Retro：复盘整段对话</text>
+  <rect class="pill" x="738" y="182" width="190" height="34" rx="8"/><text x="833" y="203" text-anchor="middle" class="zh">No Prose：规则下沉到代码</text>
+  <rect class="pill" x="738" y="226" width="190" height="34" rx="8"/><text x="833" y="247" text-anchor="middle" class="mono" font-size="11.5">Improve architecture</text>
+  <text x="833" y="280" text-anchor="middle" class="note">同一个错不犯第二次</text>
+
+  <!-- 列间箭头 -->
+  <path class="arrow" d="M232,170 H254" marker-end="url(#a)"/>
+  <path class="arrow" d="M468,170 H490" marker-end="url(#a)"/>
+  <path class="arrow" d="M704,170 H726" marker-end="url(#a)"/>
+
+  <!-- 回到起点 -->
+  <path class="back" d="M833,294 V340 H125 V298" marker-end="url(#b)"/>
+  <text x="479" y="364" text-anchor="middle" class="zh" fill="#c2410c">工作环境变好了，下一个需求从更好的起点开始</text>
+</svg>

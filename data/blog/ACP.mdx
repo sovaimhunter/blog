@@ -1,0 +1,57 @@
+---
+title: ACP：Orca 怎么接上不同的 Agent
+date: '2026-12-17'
+tags: [ACP]
+summary: ACP（Agent Client Protocol）是什么，解决什么问题，以及 Orca 怎么用它接入不同的 Coding Agent。
+draft: true
+---
+
+# ACP 是什么
+
+ACP 全称 Agent Client Protocol，规定了编辑器这类客户端和 Coding Agent 之间怎么通信。
+
+没有它的时候，每个编辑器想支持一个 Agent，都要单独写一套对接。有了统一的协议，实现了 ACP 的 Agent 可以接进任何支持 ACP 的客户端。这和 LSP 的思路一样：LSP 统一的是编辑器和语言服务器，ACP 统一的是编辑器和 Agent。
+
+和 MCP 的区别：
+
+| 协议 | 连接的两端                 |
+| ---- | -------------------------- |
+| MCP  | Agent 和工具、数据         |
+| ACP  | 客户端（用户界面）和 Agent |
+
+# 一次对话怎么走
+
+本地的 Agent 作为客户端的子进程运行，两边通过 stdio 收发 JSON-RPC 消息：
+
+1. `initialize`：协商协议版本和双方支持的能力
+2. `session/new`：创建会话，带上工作目录和 MCP Server 列表
+3. `session/prompt`：客户端发送用户的消息
+4. `session/update`：Agent 不断推送进展，比如回复的文字、工具调用、执行计划
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "session/new",
+  "params": {
+    "cwd": "/home/user/project",
+    "mcpServers": []
+  }
+}
+```
+
+# Orca 里的 ACP
+
+[Orca](https://github.com/stablyai/orca) 是一个开源的多 Agent 编排工具。它作为 ACP 的客户端，用同一套聊天界面接入 OpenCode、Grok、Antigravity 等 Agent。
+
+不过不是所有 Agent 都走 ACP，Claude Code 和 Codex 用的是各自的接口。
+
+待写：
+
+- Orca 怎么抹平不同 Agent 在 ACP 实现上的差异
+- 我自己使用时的感受
+
+# 参考
+
+- [Agent Client Protocol 官方文档](https://agentclientprotocol.com/get-started/introduction)
+- [Orca 仓库](https://github.com/stablyai/orca)
